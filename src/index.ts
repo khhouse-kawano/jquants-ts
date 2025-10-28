@@ -1,6 +1,7 @@
 // src/index.ts
 import "dotenv/config";
 import fetch from "node-fetch";
+import { updateSourceFile } from "typescript";
 
 const BASE_URL = "https://api.jquants.com/v1";
 
@@ -75,7 +76,7 @@ async function main() {
 
   // 無料プランで利用可能なエンドポイントを呼び出す
   console.log("\n=== Step3: listed/info ===");
-  const res = await fetch(`${BASE_URL}/listed/info`, {
+  const res = await fetch(`${BASE_URL}/prices/daily_quotes?code=86970&from=20240801&to=20250801`, {
     headers: { Authorization: `Bearer ${idToken}` },
   });
 
@@ -89,7 +90,54 @@ async function main() {
   }
 
   const info = JSON.parse(text);
-  console.log("listed/info JSON:", info);
+
+  // 最高値取得
+  const highArray = info.daily_quotes.map((item: { High: number; Date: String })=>({value: item.High, date: item.Date}));
+  let prevHigh: number | null = null;
+  let prevHighDays: number = 0;
+  let prevHighArray : number[] = [];
+  let highValueDays :{ value: number, days: number, prevValue: number | null, period: number, date: string} [] = [];
+  let prevDay : number = 0;
+  type HighItem = { value: number; date: string };
+  
+  highArray.forEach((item: HighItem, index: number)=>{
+    const max = Math.max(...[...highArray].map(item=>item.value).slice(0, index + 1));
+    console.log(max);
+    console.log(item.value)
+    console.log(index)
+    if( index - 1 === prevDay){
+      prevHighDays += 1;
+    } else {
+      prevHighDays = 1;
+    }
+    const periodDays = index - prevDay;
+    if ( max === item.value) {
+      highValueDays.push({
+        value: item.value,
+        days: prevHighDays,
+        prevValue: prevHigh,
+        period: periodDays,
+        date: item.date
+      });
+      prevHigh = item.value;
+      prevDay = index;
+    }
+  })
+
+  // 値上がり取得
+  const upArray = info.daily_quotes.map((item: { Close: number; Date: String })=>({value: item.Close, date: item.Date}));
+  let upValueArray: { value: number, up: number, average: number, date: string}[]= [];
+  let prevUp: number = 0;
+
+  upArray.forEach(( item: HighItem, index: number) =>{
+    if ( index === 0 || item.value - prevUp <= 0 ) return;
+    const upValue = item.value - prevUp;
+    upValueArray.push({ value: item.value, up: upValue, average: item.value / prevUp, date: item.date});
+    prevUp = item.value;
+  })
+
+  console.log(highValueDays);
+  console.log(upValueArray);
 }
 
 main().catch((err) => {
